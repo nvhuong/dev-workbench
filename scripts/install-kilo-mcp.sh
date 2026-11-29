@@ -6,6 +6,7 @@
 #   scripts/install-kilo-mcp.sh --allow-writes
 #   scripts/install-kilo-mcp.sh --workspace /absolute/workspace
 #   scripts/install-kilo-mcp.sh --project
+#   scripts/install-kilo-mcp.sh --force-build
 #   scripts/install-kilo-mcp.sh --jar /path/dev-workbench.jar --skip-build
 #   scripts/install-kilo-mcp.sh --uninstall
 
@@ -17,11 +18,12 @@ ALLOW_WRITES=0
 WORKSPACE=""
 SOURCE_JAR=""
 SKIP_BUILD=0
+FORCE_BUILD=0
 UNINSTALL=0
 PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 usage() {
-  sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 die() {
@@ -37,6 +39,7 @@ while [ $# -gt 0 ]; do
     --workspace) shift; [ $# -gt 0 ] || die "--workspace cần một đường dẫn"; WORKSPACE="$1" ;;
     --jar) shift; [ $# -gt 0 ] || die "--jar cần đường dẫn tới file JAR"; SOURCE_JAR="$1" ;;
     --skip-build) SKIP_BUILD=1 ;;
+    --force-build) FORCE_BUILD=1 ;;
     --uninstall) UNINSTALL=1 ;;
     -h|--help) usage; exit 0 ;;
     *) die "Tùy chọn không hợp lệ: $1 (xem --help)" ;;
@@ -59,15 +62,25 @@ if [ "$UNINSTALL" -eq 0 ]; then
   [ -n "$JAVA_MAJOR" ] || die "Không xác định được phiên bản Java."
   [ "$JAVA_MAJOR" -ge 21 ] || die "Cần Java 21 trở lên; phiên bản hiện tại là $JAVA_MAJOR."
 
-  if [ "$SKIP_BUILD" -eq 0 ]; then
+  [ "$SKIP_BUILD" -eq 0 ] || [ "$FORCE_BUILD" -eq 0 ] || die "Không thể dùng đồng thời --skip-build và --force-build."
+  [ "$FORCE_BUILD" -eq 0 ] || [ -z "$SOURCE_JAR" ] || die "Không thể dùng đồng thời --force-build và --jar."
+
+  REVISION="$(sed -n 's:.*<revision>\([^<]*\)</revision>.*:\1:p' "$PROJECT_ROOT/pom.xml" | head -1)"
+  [ -n "$REVISION" ] || die "Không đọc được revision từ pom.xml"
+  TARGET_JAR="$PROJECT_ROOT/dev-workbench-app/target/dev-workbench-$REVISION.jar"
+
+  if [ -n "$SOURCE_JAR" ]; then
+    echo "==> Dùng JAR được chỉ định: $SOURCE_JAR"
+  elif [ "$FORCE_BUILD" -eq 0 ] && [ -f "$TARGET_JAR" ]; then
+    SOURCE_JAR="$TARGET_JAR"
+    echo "==> Đã có JAR trong target, bỏ qua build: $SOURCE_JAR"
+  elif [ "$SKIP_BUILD" -eq 1 ]; then
+    die "Không tìm thấy JAR trong target: $TARGET_JAR"
+  else
     command -v mvn >/dev/null 2>&1 || die "Không tìm thấy Maven."
     echo "==> Build DevWorkbench bằng Java $JAVA_MAJOR"
     (cd "$PROJECT_ROOT" && mvn -B -pl dev-workbench-app -am clean package -DskipTests)
-    REVISION="$(sed -n 's:.*<revision>\([^<]*\)</revision>.*:\1:p' "$PROJECT_ROOT/pom.xml" | head -1)"
-    [ -n "$REVISION" ] || die "Không đọc được revision từ pom.xml"
-    SOURCE_JAR="$PROJECT_ROOT/dev-workbench-app/target/dev-workbench-$REVISION.jar"
-  elif [ -z "$SOURCE_JAR" ]; then
-    die "--skip-build phải đi cùng --jar /đường/dẫn/dev-workbench.jar"
+    SOURCE_JAR="$TARGET_JAR"
   fi
 
   [ -f "$SOURCE_JAR" ] || die "Không tìm thấy JAR: $SOURCE_JAR"
