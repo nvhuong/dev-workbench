@@ -153,7 +153,7 @@ Trong extension có thể vào **Settings → MCP → Add Server → Local (stdi
 
 Bật tool ghi: `"command": ["/Applications/DevWorkbench.app/Contents/MacOS/DevWorkbenchMCP", "--allow-writes"]`.
 
-**Cài tự động từ source:** `scripts/install-kilo-mcp.sh` dùng JAR đúng version đang có trong `dev-workbench-app/target`; chỉ build bằng Java 21/Maven khi JAR chưa tồn tại. Sau đó script chép JAR tới thư mục ổn định của người dùng và cấu hình Kilo chạy `java -jar ... mcp serve`. Script ghi vào `~/.config/kilo/kilo.jsonc` và giữ nguyên các mục khác. Tùy chọn: `--project`, `--allow-writes`, `--workspace <thư mục>`, `--force-build`, `--jar <file>`, `--skip-build`, `--uninstall`. File cấu hình cũ được sao lưu trước khi sửa.
+**Cài tự động:** Chạy `bash install-kilo-mcp.sh` với Java 21+ và Python 3. Bạn có thể đặt `dev-workbench.jar` cạnh script hoặc truyền `--jar <file>`. Trong checkout source, script ưu tiên JAR đúng version trong `dev-workbench-app/target`, rồi build nếu có Maven và `pom.xml`. Nếu thiếu các điều kiện build, script tải JAR ứng dụng từ GitHub Releases qua `curl`. Dùng `--skip-build` để ưu tiên tải khi chưa có JAR hoặc `--force-build` để bắt buộc build. Script sao lưu cấu hình Kilo trước khi cập nhật lệnh `java -jar ... mcp serve`. Các tùy chọn khác gồm `--project`, `--workspace <thư mục>`, `--allow-writes` và `--uninstall`.
 
 Kilo Code bản cũ dùng `mcp_settings.json` / `.kilocode/mcp.json` với định dạng `mcpServers` giống [Cline](#cline--roo-code).
 

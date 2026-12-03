@@ -20,7 +20,8 @@ SOURCE_JAR=""
 SKIP_BUILD=0
 FORCE_BUILD=0
 UNINSTALL=0
-PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 usage() {
   sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
@@ -65,26 +66,29 @@ if [ "$UNINSTALL" -eq 0 ]; then
   [ "$SKIP_BUILD" -eq 0 ] || [ "$FORCE_BUILD" -eq 0 ] || die "Không thể dùng đồng thời --skip-build và --force-build."
   [ "$FORCE_BUILD" -eq 0 ] || [ -z "$SOURCE_JAR" ] || die "Không thể dùng đồng thời --force-build và --jar."
 
-  REVISION="$(sed -n 's:.*<revision>\([^<]*\)</revision>.*:\1:p' "$PROJECT_ROOT/pom.xml" | head -1)"
-  [ -n "$REVISION" ] || die "Không đọc được revision từ pom.xml"
-  TARGET_JAR="$PROJECT_ROOT/dev-workbench-app/target/dev-workbench-$REVISION.jar"
+  REVISION=""
+  TARGET_JAR=""
+  if [ -z "$SOURCE_JAR" ] && [ -r "$PROJECT_ROOT/pom.xml" ]; then
+    REVISION="$(sed -n 's:.*<revision>\([^<]*\)</revision>.*:\1:p' "$PROJECT_ROOT/pom.xml")"
+    if [ -n "$REVISION" ]; then
+      TARGET_JAR="$PROJECT_ROOT/dev-workbench-app/target/dev-workbench-$REVISION.jar"
+    fi
+  fi
 
   if [ -n "$SOURCE_JAR" ]; then
     echo "==> Dùng JAR được chỉ định: $SOURCE_JAR"
   elif [ "$FORCE_BUILD" -eq 0 ] && [ -f "$TARGET_JAR" ]; then
     SOURCE_JAR="$TARGET_JAR"
     echo "==> Đã có JAR trong target, bỏ qua build: $SOURCE_JAR"
-  elif [ "$SKIP_BUILD" -eq 1 ]; then
-    die "Không tìm thấy JAR trong target: $TARGET_JAR"
-  else
-    command -v mvn >/dev/null 2>&1 || die "Không tìm thấy Maven."
+  elif [ "$FORCE_BUILD" -eq 0 ] && [ -f "$SCRIPT_DIR/dev-workbench.jar" ]; then
+    SOURCE_JAR="$SCRIPT_DIR/dev-workbench.jar"
+  elif [ "$FORCE_BUILD" -eq 1 ] || { [ "$SKIP_BUILD" -eq 0 ] && [ -n "$TARGET_JAR" ] && command -v mvn >/dev/null 2>&1; }; then
+    [ -n "$TARGET_JAR" ] || die "--force-build cần checkout source có pom.xml."
+    command -v mvn >/dev/null 2>&1 || die "--force-build cần Maven."
     echo "==> Build DevWorkbench bằng Java $JAVA_MAJOR"
     (cd "$PROJECT_ROOT" && mvn -B -pl dev-workbench-app -am clean package -DskipTests)
     SOURCE_JAR="$TARGET_JAR"
   fi
-
-  [ -f "$SOURCE_JAR" ] || die "Không tìm thấy JAR: $SOURCE_JAR"
-  SOURCE_JAR="$(cd "$(dirname "$SOURCE_JAR")" && pwd)/$(basename "$SOURCE_JAR")"
 
   if [ "$(uname -s)" = "Darwin" ]; then
     INSTALL_DIR="$HOME/Library/Application Support/DevWorkbench/mcp"
@@ -93,17 +97,50 @@ if [ "$UNINSTALL" -eq 0 ]; then
   fi
   INSTALLED_JAR="$INSTALL_DIR/dev-workbench.jar"
   mkdir -p "$INSTALL_DIR"
-  TEMP_JAR="$INSTALL_DIR/.dev-workbench.jar.tmp.$$"
-  cp "$SOURCE_JAR" "$TEMP_JAR"
-  mv -f "$TEMP_JAR" "$INSTALLED_JAR"
+  TEMP_JAR="$(mktemp "$INSTALL_DIR/.dev-workbench.XXXXXXXX")"
+  trap 'rm -f -- "$TEMP_JAR"' EXIT
+  if [ -n "$SOURCE_JAR" ]; then
+    [ -f "$SOURCE_JAR" ] || die "Không tìm thấy JAR: $SOURCE_JAR"
+    cp "$SOURCE_JAR" "$TEMP_JAR"
+  else
+    command -v curl >/dev/null 2>&1 || die "Cần curl để tải bản phát hành hoặc dùng --jar với JAR có sẵn."
+    echo "==> Tải JAR từ GitHub Releases"
+    RELEASE_JAR_URL="$(python3 - <<'PY'
+import json
+import re
+from urllib.request import urlopen
+
+repo = "nvhuong/dev-workbench"
+page = f"https://api.github.com/repos/{repo}/releases?per_page=100"
+while page:
+    with urlopen(page, timeout=30) as response:
+        releases = json.load(response)
+        next_link = re.search(r'<([^>]+)>; rel="next"', response.headers.get("Link", ""))
+        page = next_link[1] if next_link else None
+    for release in releases:
+        tag = release["tag_name"]
+        if release["prerelease"] or not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
+            continue
+        name = f"dev-workbench-{tag[1:]}.jar"
+        if any(asset["name"] == name for asset in release["assets"]):
+            print(f"https://github.com/{repo}/releases/download/{tag}/{name}")
+            raise SystemExit
+PY
+)" || die "Không đọc được GitHub Releases. Hãy dùng --jar /đường/dẫn/dev-workbench.jar."
+    [ -n "$RELEASE_JAR_URL" ] || die "Release chưa có JAR. Hãy dùng --jar /đường/dẫn/dev-workbench.jar."
+    curl -fsSL --connect-timeout 15 --max-time 180 --retry 2 --retry-all-errors -o "$TEMP_JAR" "$RELEASE_JAR_URL" ||
+      die "Không tải được JAR. Hãy dùng --jar."
+  fi
 
   echo "==> Kiểm tra MCP server"
-  "$JAVA_BIN" -Dfile.encoding=UTF-8 -jar "$INSTALLED_JAR" mcp serve --help >/dev/null
+  "$JAVA_BIN" -Dfile.encoding=UTF-8 -jar "$TEMP_JAR" mcp serve --help >/dev/null
 
   if [ -n "$WORKSPACE" ]; then
     [ -d "$WORKSPACE" ] || die "Không tìm thấy workspace: $WORKSPACE"
     WORKSPACE="$(cd "$WORKSPACE" && pwd)"
   fi
+  mv -f "$TEMP_JAR" "$INSTALLED_JAR"
+  trap - EXIT
 fi
 
 command -v python3 >/dev/null 2>&1 || die "Không tìm thấy python3 để cập nhật cấu hình Kilo."
