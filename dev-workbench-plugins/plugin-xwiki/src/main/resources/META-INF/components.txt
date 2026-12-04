@@ -5,3 +5,4 @@ com.nvhuong.devworkbench.plugin.xwiki.PythonScriptMacro
 com.nvhuong.devworkbench.plugin.xwiki.ScriptScriptMacro
 com.nvhuong.devworkbench.plugin.xwiki.RubyScriptMacro
 com.nvhuong.devworkbench.plugin.xwiki.PhpScriptMacro
+com.nvhuong.devworkbench.plugin.xwiki.PlantUmlMacro

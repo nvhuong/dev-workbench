@@ -3,7 +3,7 @@
   <modelVersion>4.0.0</modelVersion>
   <parent><groupId>com.nvhuong.tools</groupId><artifactId>dev-workbench-parent</artifactId><version>${revision}</version><relativePath>../../pom.xml</relativePath></parent>
   <version>1.0.0</version><artifactId>dev-workbench-plugin-xwiki</artifactId><packaging>jar</packaging>
-  <properties><host.version>${revision}</host.version><plugin.id>plugin-xwiki</plugin.id><plugin.name>XWiki Plugin</plugin.name><plugin.entryClass>com.nvhuong.devworkbench.plugin.xwiki.XWikiPlugin</plugin.entryClass><plugin.description>Open a folder of XWiki pages and their files, rendered with the XWiki Rendering engine and the wiki styles, with a full-screen view.</plugin.description><plugin.minAppVersion>6.3.5</plugin.minAppVersion><plugin.minPlatformVersion>${plugin.platform.version}</plugin.minPlatformVersion><plugin.maxPlatformVersion>${plugin.platform.version}</plugin.maxPlatformVersion><xwiki.version>18.10.0</xwiki.version><flyingsaucer.version>10.8.0</flyingsaucer.version></properties>
+  <properties><host.version>${revision}</host.version><plugin.id>plugin-xwiki</plugin.id><plugin.name>XWiki Plugin</plugin.name><plugin.entryClass>com.nvhuong.devworkbench.plugin.xwiki.XWikiPlugin</plugin.entryClass><plugin.description>Open a folder of XWiki pages and their files, rendered with the XWiki Rendering engine and the wiki styles, with a full-screen view.</plugin.description><plugin.minAppVersion>6.3.5</plugin.minAppVersion><plugin.minPlatformVersion>${plugin.platform.version}</plugin.minPlatformVersion><plugin.maxPlatformVersion>${plugin.platform.version}</plugin.maxPlatformVersion><xwiki.version>18.10.0</xwiki.version><flyingsaucer.version>10.8.0</flyingsaucer.version><plantuml.version>1.2026.10</plantuml.version></properties>
   <dependencies>
     <dependency><groupId>org.testng</groupId><artifactId>testng</artifactId><scope>test</scope></dependency>
     <dependency><groupId>org.xwiki.commons</groupId><artifactId>xwiki-commons-component-default</artifactId><version>${xwiki.version}</version></dependency>
@@ -21,6 +21,7 @@
     <dependency><groupId>org.xwiki.rendering</groupId><artifactId>xwiki-rendering-macro-footnotes</artifactId><version>${xwiki.version}</version></dependency>
     <dependency><groupId>commons-logging</groupId><artifactId>commons-logging</artifactId><version>1.4.0</version><scope>provided</scope></dependency>
     <dependency><groupId>org.apache.xmlgraphics</groupId><artifactId>batik-transcoder</artifactId><version>1.17</version><scope>provided</scope></dependency>
+    <dependency><groupId>net.sourceforge.plantuml</groupId><artifactId>plantuml-mit</artifactId><version>${plantuml.version}</version></dependency>
     <dependency><groupId>org.xhtmlrenderer</groupId><artifactId>flying-saucer-core</artifactId><version>${flyingsaucer.version}</version></dependency>
     <dependency><groupId>com.nvhuong.tools</groupId><artifactId>dev-workbench-plugin-api</artifactId><version>${host.version}</version><scope>provided</scope></dependency>
     <dependency><groupId>com.nvhuong.tools</groupId><artifactId>dev-workbench-foundation</artifactId><version>${host.version}</version><scope>provided</scope></dependency>

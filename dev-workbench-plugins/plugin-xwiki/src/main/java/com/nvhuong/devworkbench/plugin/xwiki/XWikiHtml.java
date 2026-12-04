@@ -53,6 +53,8 @@ final class XWikiHtml {
                      border-top: 1px solid #dddddd; }
             th { font-weight: bold; border-bottom: 2px solid #dddddd; }
             img { border: 0; vertical-align: middle; }
+            .plantuml { margin: 0 0 10px 0; }
+            .plantuml img { max-width: 100%; }
             tt, code, kbd, pre, .code { font-family: Menlo, Monaco, Consolas, "Courier New", monospace; }
             code { padding: 2px 4px; font-size: 90%; color: #c7254e; background-color: #f9f2f4; }
             tt { font-size: 95%; }
