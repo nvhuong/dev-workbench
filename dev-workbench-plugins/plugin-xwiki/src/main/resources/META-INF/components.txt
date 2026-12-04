@@ -1,0 +1,7 @@
+com.nvhuong.devworkbench.plugin.xwiki.CodeMacro
+com.nvhuong.devworkbench.plugin.xwiki.VelocityMacro
+com.nvhuong.devworkbench.plugin.xwiki.GroovyScriptMacro
+com.nvhuong.devworkbench.plugin.xwiki.PythonScriptMacro
+com.nvhuong.devworkbench.plugin.xwiki.ScriptScriptMacro
+com.nvhuong.devworkbench.plugin.xwiki.RubyScriptMacro
+com.nvhuong.devworkbench.plugin.xwiki.PhpScriptMacro

@@ -21,6 +21,8 @@ import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
+import java.util.regex.Pattern;
 import java.util.Set;
 
 /**
@@ -33,6 +35,7 @@ final class XWikiFiles {
     static final int MAX_DEPTH = 8;
     static final long MAX_FILE_BYTES = 20L * 1024 * 1024;
 
+    private static final Pattern UNESCAPED_DOT = Pattern.compile("(?<!\\\\)\\.");
     private static final Set<String> IMAGE_EXTENSIONS = Set.of(".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".svg");
     private static final Set<String> TEXT_EXTENSIONS = Set.of(".txt", ".md", ".xml", ".json", ".csv", ".tsv", ".log",
             ".java", ".groovy", ".py", ".js", ".css", ".html", ".htm", ".properties", ".yaml", ".yml", ".vm", ".sql",
@@ -41,11 +44,11 @@ final class XWikiFiles {
     /** How a file is shown. */
     enum Kind { PAGE, IMAGE, TEXT, PDF, BINARY }
 
-    /** A page ready to display. Attachments are files that were written to {@link #directory()}. */
-    record Page(String title, String source, String syntax, Path directory, List<Path> attachments) {
-        boolean isXWiki() {
-            return syntax.isEmpty() || syntax.toLowerCase(Locale.ROOT).startsWith("xwiki");
-        }
+    /**
+     * A page ready to display. {@code location} is the wiki space ("Main.Sub") when known; attachments are files that
+     * were written to {@link #directory()}.
+     */
+    record Page(String title, String source, String syntax, String location, Path directory, List<Path> attachments) {
     }
 
     private XWikiFiles() {
@@ -87,6 +90,39 @@ final class XWikiFiles {
         return Kind.BINARY;
     }
 
+    /**
+     * The page file of {@code files} (paths relative to the folder) that a wiki reference such as
+     * {@code Main.Sub.WebHome}, {@code wiki:Main.Setup} or {@code Setup} points to. A file whose path matches the
+     * spaces wins; otherwise the first page with the same name.
+     */
+    static Optional<Path> findPage(List<Path> files, String reference) {
+        String document = reference.contains(":") ? reference.substring(reference.lastIndexOf(':') + 1) : reference;
+        List<String> parts = new ArrayList<>();
+        for (String part : UNESCAPED_DOT.split(document)) {
+            if (!part.isBlank()) parts.add(part.replace("\\.", "."));
+        }
+        if (parts.isEmpty()) return Optional.empty();
+        if (parts.size() > 1 && parts.get(parts.size() - 1).equals("WebHome")) parts.remove(parts.size() - 1);
+        String joined = String.join("/", parts);
+        String dotted = String.join(".", parts);
+        String pageName = parts.get(parts.size() - 1);
+
+        Path byName = null;
+        for (Path file : files) {
+            String name = file.toString().replace('\\', '/');
+            String lower = name.toLowerCase(Locale.ROOT);
+            if (!lower.endsWith(".xwiki") && !lower.endsWith(".wiki") && !lower.endsWith(".xml")) continue;
+            String path = name.substring(0, name.lastIndexOf('.'));
+            if (path.equals(joined) || path.endsWith("/" + joined) || path.equals(joined + "/WebHome")
+                    || path.endsWith("/" + joined + "/WebHome") || path.equals(dotted) || path.endsWith("/" + dotted)) {
+                return Optional.of(file);
+            }
+            String fileName = path.substring(path.lastIndexOf('/') + 1);
+            if (byName == null && fileName.equals(pageName)) byName = file;
+        }
+        return Optional.ofNullable(byName);
+    }
+
     static Page read(Path file) throws IOException {
         checkSize(file);
         String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
@@ -94,7 +130,7 @@ final class XWikiFiles {
             return readXmlDocument(file);
         }
         String title = file.getFileName().toString().replaceFirst("\\.(xwiki|wiki)$", "");
-        return new Page(title, Files.readString(file, StandardCharsets.UTF_8), "xwiki/2.1",
+        return new Page(title, Files.readString(file, StandardCharsets.UTF_8), "xwiki/2.1", "",
                 file.toAbsolutePath().getParent(), List.of());
     }
 
@@ -159,7 +195,8 @@ final class XWikiFiles {
             target.toFile().deleteOnExit();
             attachments.add(target);
         }
-        return new Page(title, childText(root, "content"), syntax, directory, List.copyOf(attachments));
+        return new Page(title, childText(root, "content"), syntax, childText(root, "web").trim(), directory,
+                List.copyOf(attachments));
     }
 
     /** A file name taken from an attachment, without any folder part, so it cannot escape the temporary folder. */

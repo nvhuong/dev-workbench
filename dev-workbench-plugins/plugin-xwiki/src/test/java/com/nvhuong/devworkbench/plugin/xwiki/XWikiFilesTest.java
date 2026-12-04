@@ -49,7 +49,7 @@ public class XWikiFilesTest {
         Path folder = Files.createTempDirectory("xwiki-attachments");
         byte[] image = {(byte) 0x89, 'P', 'N', 'G'};
         String encoded = Base64.getEncoder().encodeToString(image);
-        String xml = "<xwikidoc><title>Setup</title><syntaxId>xwiki/2.1</syntaxId>"
+        String xml = "<xwikidoc><web>Main.Docs</web><title>Setup</title><syntaxId>xwiki/2.1</syntaxId>"
                 + "<content>[[image:logo.png]]</content>"
                 + "<attachment><filename>logo.png</filename><content>" + encoded + "</content></attachment>"
                 + "</xwikidoc>";
@@ -58,6 +58,7 @@ public class XWikiFilesTest {
         XWikiFiles.Page page = XWikiFiles.read(file);
 
         assertEquals(page.title(), "Setup");
+        assertEquals(page.location(), "Main.Docs");
         assertEquals(page.source(), "[[image:logo.png]]");
         assertEquals(page.attachments().size(), 1);
         Path attachment = page.attachments().get(0);
@@ -88,5 +89,17 @@ public class XWikiFilesTest {
 
         assertEquals(page.source(), "text");
         assertEquals(page.title(), "T");
+    }
+
+    @Test
+    public void wikiReferencesFindPagesOfTheFolder() {
+        List<Path> files = List.of(Path.of("Home.xwiki"), Path.of("Main/Setup.xml"), Path.of("Docs/Guide/WebHome.xml"),
+                Path.of("other/Setup.wiki"), Path.of("images/Setup.png"));
+        assertEquals(XWikiFiles.findPage(files, "Main.Setup"), java.util.Optional.of(Path.of("Main/Setup.xml")));
+        assertEquals(XWikiFiles.findPage(files, "xwiki:Main.Setup"), java.util.Optional.of(Path.of("Main/Setup.xml")));
+        assertEquals(XWikiFiles.findPage(files, "Docs.Guide.WebHome"),
+                java.util.Optional.of(Path.of("Docs/Guide/WebHome.xml")));
+        assertEquals(XWikiFiles.findPage(files, "Home"), java.util.Optional.of(Path.of("Home.xwiki")));
+        assertEquals(XWikiFiles.findPage(files, "Missing.Page"), java.util.Optional.empty());
     }
 }

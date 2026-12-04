@@ -2,25 +2,26 @@ package com.nvhuong.devworkbench.plugin.xwiki;
 
 import javax.imageio.ImageIO;
 import javax.swing.*;
-import javax.swing.event.HyperlinkEvent;
-import javax.swing.event.HyperlinkListener;
-import javax.swing.text.html.HTMLEditorKit;
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
-import java.net.URI;
 import java.nio.charset.MalformedInputException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
+import java.util.function.Consumer;
 
 /** Loads a file of the XWiki folder and builds the Swing component that shows it. */
 final class XWikiViews {
 
-    /** A loaded file, ready to be turned into a component (on the EDT) as often as needed. */
-    record Shown(String title, Path file, XWikiFiles.Kind kind, String html, BufferedImage image, String text,
-                 long size, List<Path> attachments) {
+    /**
+     * A loaded file, ready to be turned into a component (on the EDT) as often as needed. For pages {@code html} is a
+     * complete XHTML document whose relative links and images resolve against {@code baseDir}.
+     */
+    record Shown(String title, Path file, XWikiFiles.Kind kind, String html, Path baseDir, BufferedImage image,
+                 String text, long size, List<Path> attachments) {
     }
 
     private XWikiViews() {
@@ -34,23 +35,21 @@ final class XWikiViews {
         switch (kind) {
             case PAGE -> {
                 XWikiFiles.Page page = XWikiFiles.read(file);
-                String html = page.isXWiki()
-                        ? XWikiRenderer.render(page.source(), page.directory())
-                        : XWikiRenderer.document("<p class=\"macro\">"
-                        + XWikiRenderer.escape(XWikiI18n.t("not_xwiki", page.syntax())) + "</p><pre class=\"code\"><code>"
-                        + XWikiRenderer.escape(page.source()) + "</code></pre>");
-                return new Shown(page.title(), file, kind, html, null, null, size, page.attachments());
+                return new Shown(page.title(), file, kind, pageHtml(page), page.directory(), null, null, size,
+                        page.attachments());
             }
             case IMAGE -> {
                 XWikiFiles.checkSize(file);
-                BufferedImage image = ImageIO.read(file.toFile());
-                if (image != null) return new Shown(name, file, kind, null, image, null, size, List.of());
+                BufferedImage image = name.toLowerCase(Locale.ROOT).endsWith(".svg")
+                        ? XWikiSvg.read(file.toUri().toString())
+                        : ImageIO.read(file.toFile());
+                if (image != null) return new Shown(name, file, kind, null, null, image, null, size, List.of());
             }
             case TEXT -> {
                 XWikiFiles.checkSize(file);
                 try {
                     String text = Files.readString(file, StandardCharsets.UTF_8);
-                    return new Shown(name, file, kind, null, null, text, size, List.of());
+                    return new Shown(name, file, kind, null, null, null, text, size, List.of());
                 } catch (MalformedInputException notText) {
                     // not UTF-8 text: shown as an external file below
                 }
@@ -60,18 +59,28 @@ final class XWikiViews {
             }
         }
         XWikiFiles.Kind fallback = kind == XWikiFiles.Kind.PDF ? kind : XWikiFiles.Kind.BINARY;
-        return new Shown(name, file, fallback, null, null, null, size, List.of());
+        return new Shown(name, file, fallback, null, null, null, null, size, List.of());
     }
 
-    /** The component that shows a loaded file. Links in pages open in the browser. */
-    static JComponent component(Shown shown) {
+    /** The page rendered by XWiki Rendering, or its source with a note when it cannot be rendered. */
+    static String pageHtml(XWikiFiles.Page page) {
+        String location = page.location().isBlank() ? "" : String.join(" / ", page.location().split("\\."));
+        if (!page.syntax().isBlank() && !XWikiRendering.canParse(page.syntax())) {
+            return XWikiHtml.sourcePage(page.title(), XWikiI18n.t("not_xwiki", page.syntax()), page.source());
+        }
+        try {
+            return XWikiHtml.page(page.title(), location, XWikiRendering.toXhtml(page.source(), page.syntax()));
+        } catch (Exception | LinkageError failure) {
+            return XWikiHtml.sourcePage(page.title(), XWikiI18n.t("render_failed", String.valueOf(failure.getMessage())),
+                    page.source());
+        }
+    }
+
+    /** The component that shows a loaded file. Links in pages that leave the page go to {@code onLink}. */
+    static JComponent component(Shown shown, Consumer<String> onLink) {
         switch (shown.kind()) {
             case PAGE -> {
-                JEditorPane pane = htmlPane();
-                pane.addHyperlinkListener(links());
-                pane.setText(shown.html());
-                pane.setCaretPosition(0);
-                return new JScrollPane(pane);
+                return new XWikiBrowser(shown.html(), shown.baseDir(), onLink);
             }
             case IMAGE -> {
                 JLabel label = new JLabel(new ImageIcon(shown.image()));
@@ -91,33 +100,9 @@ final class XWikiViews {
         }
     }
 
-    /** A message in place of a file, with the text rendered like a page. */
+    /** A message in place of a file, styled like the wiki. */
     static JComponent message(String text) {
-        JEditorPane pane = htmlPane();
-        pane.setText(XWikiRenderer.document("<p class=\"macro\">" + XWikiRenderer.escape(text) + "</p>"));
-        return new JScrollPane(pane);
-    }
-
-    static JEditorPane htmlPane() {
-        JEditorPane pane = new JEditorPane();
-        pane.setEditable(false);
-        pane.setEditorKit(new HTMLEditorKit());
-        pane.setContentType("text/html");
-        pane.putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, Boolean.TRUE);
-        return pane;
-    }
-
-    static HyperlinkListener links() {
-        return event -> {
-            if (event.getEventType() != HyperlinkEvent.EventType.ACTIVATED || event.getURL() == null) return;
-            try {
-                if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
-                    Desktop.getDesktop().browse(new URI(event.getURL().toString()));
-                }
-            } catch (Exception ignored) {
-                // the link cannot be opened on this system
-            }
-        };
+        return new XWikiBrowser(XWikiHtml.message(text), null, null);
     }
 
     private static JComponent externalFile(Shown shown) {
@@ -144,10 +129,21 @@ final class XWikiViews {
         return wrapper;
     }
 
-    private static void openExternal(Path file) throws IOException {
+    static void openExternal(Path file) throws IOException {
         if (!Desktop.isDesktopSupported() || !Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
             throw new IOException("this system cannot open files");
         }
         Desktop.getDesktop().open(file.toFile());
+    }
+
+    static void browse(String uri) throws IOException {
+        if (!Desktop.isDesktopSupported() || !Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+            throw new IOException("this system cannot open a browser");
+        }
+        try {
+            Desktop.getDesktop().browse(java.net.URI.create(uri));
+        } catch (IllegalArgumentException invalid) {
+            throw new IOException(invalid.getMessage(), invalid);
+        }
     }
 }
