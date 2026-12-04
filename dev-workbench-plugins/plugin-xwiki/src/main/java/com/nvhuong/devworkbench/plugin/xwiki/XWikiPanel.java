@@ -6,37 +6,41 @@ import com.nvhuong.devworkbench.plugin.api.PluginStorage;
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
-import javax.swing.event.HyperlinkEvent;
-import javax.swing.event.HyperlinkListener;
-import javax.swing.text.html.HTMLEditorKit;
 import java.awt.*;
 import java.awt.event.KeyEvent;
 import java.io.IOException;
-import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
-/** Toolbox panel: pick a folder of XWiki pages, choose a page and read it the way the wiki shows it. */
+/**
+ * Toolbox panel: pick a folder, choose any file in it. XWiki pages are rendered the way the wiki shows them,
+ * images are shown inline, text is shown as text and other files are opened with the system application.
+ * Attachments of an XWiki XML export are listed next to the page.
+ */
 final class XWikiPanel extends JPanel {
     private static final String LAST_FOLDER_FILE = "last-folder.txt";
 
     private final PluginStorage storage;
     private final DefaultListModel<Path> listModel = new DefaultListModel<>();
-    private final JList<Path> pageList = new JList<>(listModel);
+    private final JList<Path> fileList = new JList<>(listModel);
     private final JTextField filterField = new JTextField();
-    private final JEditorPane view = viewPane();
     private final JLabel folderLabel = new JLabel();
     private final JLabel statusLabel = new JLabel(" ");
     private final JButton fullScreenButton = new JButton();
+    private final JPanel attachmentRow = new JPanel(new BorderLayout(6, 0));
+    private final JComboBox<Path> attachmentBox = new JComboBox<>();
+    private final JPanel viewHolder = new JPanel(new BorderLayout());
 
-    private List<Path> allPages = List.of();
+    private List<Path> allFiles = List.of();
     private Path folder;
-    private XWikiFiles.Page currentPage;
+    private XWikiViews.Shown current;
+    private boolean updatingAttachments;
+    private int loadSerial;
     private JDialog fullScreenDialog;
-    private JEditorPane fullScreenView;
 
     XWikiPanel(PluginStorage storage) {
         this.storage = storage == null ? PluginStorage.noop() : storage;
@@ -61,8 +65,8 @@ final class XWikiPanel extends JPanel {
         toolbar.add(folderLabel, BorderLayout.CENTER);
         add(toolbar, BorderLayout.NORTH);
 
-        pageList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        pageList.addListSelectionListener(event -> {
+        fileList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        fileList.addListSelectionListener(event -> {
             if (!event.getValueIsAdjusting()) showSelected();
         });
         filterField.setToolTipText(XWikiI18n.t("filter"));
@@ -74,16 +78,40 @@ final class XWikiPanel extends JPanel {
         });
         JPanel left = new JPanel(new BorderLayout(0, 6));
         left.add(filterField, BorderLayout.NORTH);
-        left.add(new JScrollPane(pageList), BorderLayout.CENTER);
+        left.add(new JScrollPane(fileList), BorderLayout.CENTER);
         left.setPreferredSize(new Dimension(280, 0));
 
-        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, left, new JScrollPane(view));
+        attachmentBox.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                                                          boolean selected, boolean focused) {
+                Component cell = super.getListCellRendererComponent(list, value, index, selected, focused);
+                if (value instanceof Path file && cell instanceof JLabel label) {
+                    label.setText(String.valueOf(file.getFileName()));
+                }
+                return cell;
+            }
+        });
+        attachmentBox.addActionListener(event -> {
+            Path selected = (Path) attachmentBox.getSelectedItem();
+            if (!updatingAttachments && selected != null && (current == null || !selected.equals(current.file()))) {
+                show(selected, false);
+            }
+        });
+        attachmentRow.add(new JLabel(XWikiI18n.t("attachments")), BorderLayout.WEST);
+        attachmentRow.add(attachmentBox, BorderLayout.CENTER);
+        attachmentRow.setVisible(false);
+
+        JPanel right = new JPanel(new BorderLayout(0, 6));
+        right.add(attachmentRow, BorderLayout.NORTH);
+        right.add(viewHolder, BorderLayout.CENTER);
+
+        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, left, right);
         split.setDividerLocation(280);
         add(split, BorderLayout.CENTER);
         statusLabel.setForeground(UIManager.getColor("Label.disabledForeground"));
         add(statusLabel, BorderLayout.SOUTH);
 
-        view.addHyperlinkListener(links());
         showMessage(XWikiI18n.t("no_folder"));
         restoreLastFolder();
     }
@@ -114,26 +142,26 @@ final class XWikiPanel extends JPanel {
         new SwingWorker<List<Path>, Void>() {
             @Override
             protected List<Path> doInBackground() throws Exception {
-                return XWikiFiles.listPages(path);
+                return XWikiFiles.listFiles(path);
             }
 
             @Override
             protected void done() {
                 try {
-                    allPages = get();
+                    allFiles = get();
                     applyFilter();
                     try {
                         storage.writeString(LAST_FOLDER_FILE, path.toString());
                     } catch (IOException ignored) {
                         // remembering the folder is optional
                     }
-                    if (allPages.isEmpty()) {
+                    if (allFiles.isEmpty()) {
                         showMessage(XWikiI18n.t("no_pages"));
                     } else {
-                        statusLabel.setText(XWikiI18n.t("count", allPages.size())
-                                + (allPages.size() >= XWikiFiles.MAX_FILES
+                        statusLabel.setText(XWikiI18n.t("count", allFiles.size())
+                                + (allFiles.size() >= XWikiFiles.MAX_FILES
                                 ? "  " + XWikiI18n.t("truncated", XWikiFiles.MAX_FILES) : ""));
-                        pageList.setSelectedIndex(0);
+                        fileList.setSelectedIndex(0);
                     }
                 } catch (Exception failure) {
                     showMessage(XWikiI18n.t("read_failed", failure.getMessage()));
@@ -145,46 +173,44 @@ final class XWikiPanel extends JPanel {
     private void applyFilter() {
         String needle = filterField.getText().trim().toLowerCase(Locale.ROOT);
         listModel.clear();
-        for (Path page : allPages) {
-            if (needle.isEmpty() || page.toString().toLowerCase(Locale.ROOT).contains(needle)) {
-                listModel.addElement(page);
+        for (Path file : allFiles) {
+            if (needle.isEmpty() || file.toString().toLowerCase(Locale.ROOT).contains(needle)) {
+                listModel.addElement(file);
             }
         }
     }
 
     private void showSelected() {
-        Path relative = pageList.getSelectedValue();
+        Path relative = fileList.getSelectedValue();
         if (relative == null || folder == null) return;
-        Path file = folder.resolve(relative);
-        new SwingWorker<String, Void>() {
-            private XWikiFiles.Page page;
+        show(folder.resolve(relative), true);
+    }
 
+    /**
+     * Loads and shows a file. {@code fromList} is true when the file was picked in the folder list; then the
+     * attachments of a page are offered in the attachment row. Picking an attachment keeps that row as it is.
+     */
+    private void show(Path file, boolean fromList) {
+        int serial = ++loadSerial;
+        new SwingWorker<XWikiViews.Shown, Void>() {
             @Override
-            protected String doInBackground() throws Exception {
-                page = XWikiFiles.read(file);
-                if (page.isXWiki()) {
-                    return XWikiRenderer.render(page.source(), page.directory());
-                }
-                return XWikiRenderer.document("<p class=\"macro\">"
-                        + XWikiRenderer.escape(XWikiI18n.t("not_xwiki", page.syntax())) + "</p><pre class=\"code\"><code>"
-                        + XWikiRenderer.escape(page.source()) + "</code></pre>");
+            protected XWikiViews.Shown doInBackground() throws Exception {
+                return XWikiViews.load(file);
             }
 
             @Override
             protected void done() {
+                if (serial != loadSerial) return;
                 try {
-                    currentPage = page;
-                    view.setText(get());
-                    view.setCaretPosition(0);
+                    XWikiViews.Shown shown = get();
+                    current = shown;
+                    setView(XWikiViews.component(shown));
                     fullScreenButton.setEnabled(true);
-                    statusLabel.setText(relative.toString());
-                    if (fullScreenDialog != null && fullScreenDialog.isVisible()) {
-                        fullScreenDialog.setTitle(page.title());
-                        fullScreenView.setText(view.getText());
-                        fullScreenView.setCaretPosition(0);
-                    }
+                    statusLabel.setText(displayName(shown.file()));
+                    if (fromList) updateAttachments(shown);
+                    if (fullScreenDialog != null && fullScreenDialog.isDisplayable()) fillFullScreen();
                 } catch (Exception failure) {
-                    currentPage = null;
+                    current = null;
                     fullScreenButton.setEnabled(false);
                     showMessage(XWikiI18n.t("read_failed", failure.getCause() == null ? failure.getMessage()
                             : failure.getCause().getMessage()));
@@ -193,61 +219,72 @@ final class XWikiPanel extends JPanel {
         }.execute();
     }
 
-    private void openFullScreen() {
-        if (currentPage == null) return;
-        if (fullScreenDialog != null) {
-            fullScreenDialog.dispose();
+    private void updateAttachments(XWikiViews.Shown shown) {
+        List<Path> items = new ArrayList<>();
+        if (shown.kind() == XWikiFiles.Kind.PAGE && !shown.attachments().isEmpty()) {
+            items.add(shown.file());
+            items.addAll(shown.attachments());
         }
-        Window owner = SwingUtilities.getWindowAncestor(this);
-        fullScreenDialog = new JDialog(owner, currentPage.title(), Dialog.ModalityType.MODELESS);
-        JEditorPane fullView = viewPane();
-        fullScreenView = fullView;
-        fullView.setText(view.getText());
-        fullView.addHyperlinkListener(links());
-        fullView.setCaretPosition(0);
+        updatingAttachments = true;
+        try {
+            attachmentBox.removeAllItems();
+            items.forEach(attachmentBox::addItem);
+            if (!items.isEmpty()) attachmentBox.setSelectedItem(shown.file());
+        } finally {
+            updatingAttachments = false;
+        }
+        attachmentRow.setVisible(!items.isEmpty());
+        attachmentRow.revalidate();
+    }
 
-        JButton close = new JButton(XWikiI18n.t("close"));
-        close.addActionListener(event -> fullScreenDialog.dispose());
-        JPanel top = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-        top.add(close);
+    private String displayName(Path file) {
+        if (folder != null && file.startsWith(folder)) return folder.relativize(file).toString();
+        return String.valueOf(file.getFileName());
+    }
 
-        JPanel content = new JPanel(new BorderLayout());
-        content.add(top, BorderLayout.NORTH);
-        content.add(new JScrollPane(fullView), BorderLayout.CENTER);
-        fullScreenDialog.setContentPane(content);
-        fullScreenDialog.getRootPane().registerKeyboardAction(event -> fullScreenDialog.dispose(),
-                KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW);
-        Rectangle screen = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
-        fullScreenDialog.setBounds(screen);
+    private void openFullScreen() {
+        if (current == null) return;
+        if (fullScreenDialog == null || !fullScreenDialog.isDisplayable()) {
+            fullScreenDialog = new JDialog(SwingUtilities.getWindowAncestor(this), "", Dialog.ModalityType.MODELESS);
+            JButton close = new JButton(XWikiI18n.t("close"));
+            close.addActionListener(event -> fullScreenDialog.dispose());
+            JPanel top = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+            top.add(close);
+            JPanel content = new JPanel(new BorderLayout());
+            content.add(top, BorderLayout.NORTH);
+            fullScreenDialog.setContentPane(content);
+            fullScreenDialog.getRootPane().registerKeyboardAction(event -> fullScreenDialog.dispose(),
+                    KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW);
+            Rectangle screen = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+            fullScreenDialog.setBounds(screen);
+        }
+        fillFullScreen();
         fullScreenDialog.setVisible(true);
-        fullView.requestFocusInWindow();
+    }
+
+    /** Puts the current file into the full-screen window, replacing what it showed before. */
+    private void fillFullScreen() {
+        if (current == null) return;
+        JPanel content = (JPanel) fullScreenDialog.getContentPane();
+        Component old = ((BorderLayout) content.getLayout()).getLayoutComponent(BorderLayout.CENTER);
+        if (old != null) content.remove(old);
+        content.add(XWikiViews.component(current), BorderLayout.CENTER);
+        fullScreenDialog.setTitle(current.title());
+        content.revalidate();
+        content.repaint();
     }
 
     private void showMessage(String text) {
-        currentPage = null;
+        current = null;
+        attachmentRow.setVisible(false);
         fullScreenButton.setEnabled(false);
-        view.setText(XWikiRenderer.document("<p class=\"macro\">" + XWikiRenderer.escape(text) + "</p>"));
+        setView(XWikiViews.message(text));
     }
 
-    private static JEditorPane viewPane() {
-        JEditorPane pane = new JEditorPane();
-        pane.setEditable(false);
-        pane.setEditorKit(new HTMLEditorKit());
-        pane.setContentType("text/html");
-        pane.putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, Boolean.TRUE);
-        return pane;
-    }
-
-    private static HyperlinkListener links() {
-        return event -> {
-            if (event.getEventType() != HyperlinkEvent.EventType.ACTIVATED || event.getURL() == null) return;
-            try {
-                if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
-                    Desktop.getDesktop().browse(new URI(event.getURL().toString()));
-                }
-            } catch (Exception ignored) {
-                // the link cannot be opened on this system
-            }
-        };
+    private void setView(JComponent component) {
+        viewHolder.removeAll();
+        viewHolder.add(component, BorderLayout.CENTER);
+        viewHolder.revalidate();
+        viewHolder.repaint();
     }
 }
