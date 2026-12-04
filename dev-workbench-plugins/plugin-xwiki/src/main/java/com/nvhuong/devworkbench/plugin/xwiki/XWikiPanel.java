@@ -7,8 +7,6 @@ import javax.swing.*;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import java.awt.*;
-import java.awt.event.InputEvent;
-import java.awt.event.KeyEvent;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLDecoder;
@@ -48,8 +46,7 @@ final class XWikiPanel extends JPanel {
     private XWikiViews.Shown current;
     private boolean updatingAttachments;
     private int loadSerial;
-    private JDialog fullScreenDialog;
-    private double fullScreenScale = 1.0;
+    private XWikiFullScreen fullScreen;
 
     XWikiPanel(PluginStorage storage) {
         this.storage = storage == null ? PluginStorage.noop() : storage;
@@ -224,7 +221,7 @@ final class XWikiPanel extends JPanel {
                     browserButton.setEnabled(shown.kind() == XWikiFiles.Kind.PAGE);
                     statusLabel.setText(displayName(shown.file()));
                     if (fromList) updateAttachments(shown);
-                    if (fullScreenDialog != null && fullScreenDialog.isDisplayable()) fillFullScreen();
+                    if (fullScreen != null && fullScreen.isOpen()) fillFullScreen();
                 } catch (Exception failure) {
                     current = null;
                     fullScreenButton.setEnabled(false);
@@ -346,69 +343,27 @@ final class XWikiPanel extends JPanel {
 
     private void openFullScreen() {
         if (current == null) return;
-        if (fullScreenDialog == null || !fullScreenDialog.isDisplayable()) {
-            fullScreenDialog = new JDialog(SwingUtilities.getWindowAncestor(this), "", Dialog.ModalityType.MODELESS);
-            JButton zoomOut = new JButton(XWikiI18n.t("zoom_out"));
-            zoomOut.addActionListener(event -> zoom(-1));
-            JButton zoomReset = new JButton("100%");
-            zoomReset.addActionListener(event -> zoom(0));
-            JButton zoomIn = new JButton(XWikiI18n.t("zoom_in"));
-            zoomIn.addActionListener(event -> zoom(1));
-            JButton close = new JButton(XWikiI18n.t("close"));
-            close.addActionListener(event -> fullScreenDialog.dispose());
-            JPanel top = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-            top.add(zoomOut);
-            top.add(zoomReset);
-            top.add(zoomIn);
-            top.add(close);
-            JPanel content = new JPanel(new BorderLayout());
-            content.add(top, BorderLayout.NORTH);
-            fullScreenDialog.setContentPane(content);
-            JRootPane root = fullScreenDialog.getRootPane();
-            root.registerKeyboardAction(event -> fullScreenDialog.dispose(),
-                    KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW);
-            int menu = Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
-            root.registerKeyboardAction(event -> zoom(1), KeyStroke.getKeyStroke(KeyEvent.VK_EQUALS, menu),
-                    JComponent.WHEN_IN_FOCUSED_WINDOW);
-            root.registerKeyboardAction(event -> zoom(1), KeyStroke.getKeyStroke(KeyEvent.VK_PLUS, menu),
-                    JComponent.WHEN_IN_FOCUSED_WINDOW);
-            root.registerKeyboardAction(event -> zoom(1),
-                    KeyStroke.getKeyStroke(KeyEvent.VK_EQUALS, menu | InputEvent.SHIFT_DOWN_MASK),
-                    JComponent.WHEN_IN_FOCUSED_WINDOW);
-            root.registerKeyboardAction(event -> zoom(-1), KeyStroke.getKeyStroke(KeyEvent.VK_MINUS, menu),
-                    JComponent.WHEN_IN_FOCUSED_WINDOW);
-            root.registerKeyboardAction(event -> zoom(0), KeyStroke.getKeyStroke(KeyEvent.VK_0, menu),
-                    JComponent.WHEN_IN_FOCUSED_WINDOW);
-            Rectangle screen = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
-            fullScreenDialog.setBounds(screen);
+        if (fullScreen == null) {
+            fullScreen = new XWikiFullScreen(SwingUtilities.getWindowAncestor(this), this::showNeighbour);
         }
         fillFullScreen();
-        fullScreenDialog.setVisible(true);
+        fullScreen.open(this);
     }
 
-    /** Puts the current file into the full-screen window, replacing what it showed before. */
+    /** Puts the current file into the full-screen reader, replacing what it showed before. */
     private void fillFullScreen() {
-        if (current == null) return;
-        JPanel content = (JPanel) fullScreenDialog.getContentPane();
-        Component old = ((BorderLayout) content.getLayout()).getLayoutComponent(BorderLayout.CENTER);
-        if (old != null) content.remove(old);
-        JComponent view = XWikiViews.component(current, this::openLink);
-        if (view instanceof XWikiBrowser browser) browser.setScale(fullScreenScale);
-        content.add(view, BorderLayout.CENTER);
-        fullScreenDialog.setTitle(current.title());
-        content.revalidate();
-        content.repaint();
+        if (current == null || fullScreen == null) return;
+        fullScreen.setView(XWikiViews.component(current, this::openLink), current.title());
     }
 
-    private void zoom(int direction) {
-        if (fullScreenDialog == null) return;
-        JPanel content = (JPanel) fullScreenDialog.getContentPane();
-        Component center = ((BorderLayout) content.getLayout()).getLayoutComponent(BorderLayout.CENTER);
-        if (center instanceof XWikiBrowser browser) {
-            if (direction > 0) browser.zoomIn();
-            else if (direction < 0) browser.zoomOut();
-            else browser.resetZoom();
-            fullScreenScale = browser.scale();
+    /** Shows the previous (-1) or next (+1) file of the list; used by the full-screen reader. */
+    private void showNeighbour(int step) {
+        if (listModel.isEmpty()) return;
+        int index = fileList.getSelectedIndex();
+        int next = index < 0 ? 0 : Math.max(0, Math.min(listModel.size() - 1, index + step));
+        if (next != index) {
+            fileList.setSelectedIndex(next);
+            fileList.ensureIndexIsVisible(next);
         }
     }
 
