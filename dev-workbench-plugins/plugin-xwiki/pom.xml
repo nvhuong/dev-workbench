@@ -20,6 +20,9 @@
     <dependency><groupId>org.xwiki.rendering</groupId><artifactId>xwiki-rendering-macro-id</artifactId><version>${xwiki.version}</version></dependency>
     <dependency><groupId>org.xwiki.rendering</groupId><artifactId>xwiki-rendering-macro-footnotes</artifactId><version>${xwiki.version}</version></dependency>
     <dependency><groupId>commons-logging</groupId><artifactId>commons-logging</artifactId><version>1.4.0</version><scope>provided</scope></dependency>
+    <!-- PDF export uses the openhtmltopdf version the application ships. -->
+    <dependency><groupId>io.github.openhtmltopdf</groupId><artifactId>openhtmltopdf-pdfbox</artifactId><version>1.1.113</version><scope>provided</scope></dependency>
+    <dependency><groupId>io.github.openhtmltopdf</groupId><artifactId>openhtmltopdf-svg-support</artifactId><version>1.1.113</version><scope>provided</scope></dependency>
     <dependency><groupId>org.apache.xmlgraphics</groupId><artifactId>batik-transcoder</artifactId><version>1.17</version><scope>provided</scope></dependency>
     <dependency><groupId>net.sourceforge.plantuml</groupId><artifactId>plantuml-mit</artifactId><version>${plantuml.version}</version></dependency>
     <dependency><groupId>org.xhtmlrenderer</groupId><artifactId>flying-saucer-core</artifactId><version>${flyingsaucer.version}</version></dependency>

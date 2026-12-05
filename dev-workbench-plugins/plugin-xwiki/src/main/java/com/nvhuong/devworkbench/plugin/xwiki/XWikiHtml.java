@@ -123,12 +123,21 @@ final class XWikiHtml {
 
     /** The page rendered by XWiki Rendering, or its source with a note when it cannot be rendered. */
     static String renderPage(XWikiFiles.Page page) {
+        return renderPage(page, XWikiRendering.Mode.SCREEN);
+    }
+
+    /** The page for PDF: like {@link #renderPage(XWikiFiles.Page)} with diagrams drawn as SVG. */
+    static String renderPrintPage(XWikiFiles.Page page) {
+        return renderPage(page, XWikiRendering.Mode.PRINT);
+    }
+
+    private static String renderPage(XWikiFiles.Page page, XWikiRendering.Mode mode) {
         String location = page.location().isBlank() ? "" : String.join(" / ", page.location().split("\\."));
         if (!page.syntax().isBlank() && !XWikiRendering.canParse(page.syntax())) {
             return sourcePage(page.title(), XWikiI18n.t("not_xwiki", page.syntax()), page.source());
         }
         try {
-            return page(page.title(), location, XWikiRendering.toXhtml(page.source(), page.syntax()));
+            return page(page.title(), location, XWikiRendering.toXhtml(page.source(), page.syntax(), mode));
         } catch (Exception | LinkageError failure) {
             return sourcePage(page.title(), XWikiI18n.t("render_failed", String.valueOf(failure.getMessage())),
                     page.source());

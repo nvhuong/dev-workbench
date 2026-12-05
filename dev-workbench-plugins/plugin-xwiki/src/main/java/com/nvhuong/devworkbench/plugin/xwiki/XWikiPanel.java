@@ -1,5 +1,6 @@
 package com.nvhuong.devworkbench.plugin.xwiki;
 
+import com.formdev.flatlaf.util.SystemFileChooser;
 import com.nvhuong.devworkbench.plugin.api.PluginStorage;
 import com.nvhuong.devworkbench.util.FileChooserUtil;
 
@@ -7,6 +8,7 @@ import javax.swing.*;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import java.awt.*;
+import java.io.File;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLDecoder;
@@ -36,6 +38,7 @@ final class XWikiPanel extends JPanel {
     private final JLabel statusLabel = new JLabel(" ");
     private final JButton fullScreenButton = new JButton();
     private final JButton browserButton = new JButton();
+    private final JButton pdfButton = new JButton();
     private final JPanel attachmentRow = new JPanel(new BorderLayout(6, 0));
     private final JComboBox<Path> attachmentBox = new JComboBox<>();
     private final JPanel viewHolder = new JPanel(new BorderLayout());
@@ -62,6 +65,9 @@ final class XWikiPanel extends JPanel {
         browserButton.setText(XWikiI18n.t("open_browser"));
         browserButton.setEnabled(false);
         browserButton.addActionListener(event -> openInBrowser());
+        pdfButton.setText(XWikiI18n.t("save_pdf"));
+        pdfButton.setEnabled(false);
+        pdfButton.addActionListener(event -> savePdf());
 
         JPanel toolbar = new JPanel(new BorderLayout(8, 0));
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
@@ -69,6 +75,7 @@ final class XWikiPanel extends JPanel {
         buttons.add(refreshButton);
         buttons.add(fullScreenButton);
         buttons.add(browserButton);
+        buttons.add(pdfButton);
         toolbar.add(buttons, BorderLayout.WEST);
         folderLabel.setForeground(UIManager.getColor("Label.disabledForeground"));
         toolbar.add(folderLabel, BorderLayout.CENTER);
@@ -218,6 +225,7 @@ final class XWikiPanel extends JPanel {
                     setView(XWikiViews.component(shown, XWikiPanel.this::openLink));
                     fullScreenButton.setEnabled(true);
                     browserButton.setEnabled(shown.kind() == XWikiFiles.Kind.PAGE);
+                    pdfButton.setEnabled(shown.kind() == XWikiFiles.Kind.PAGE);
                     statusLabel.setText(displayName(shown.file()));
                     if (fromList) updateAttachments(shown);
                     if (fullScreen != null && fullScreen.isOpen()) fillFullScreen();
@@ -225,6 +233,7 @@ final class XWikiPanel extends JPanel {
                     current = null;
                     fullScreenButton.setEnabled(false);
                     browserButton.setEnabled(false);
+                    pdfButton.setEnabled(false);
                     showMessage(XWikiI18n.t("read_failed", failure.getCause() == null ? failure.getMessage()
                             : failure.getCause().getMessage()));
                 }
@@ -339,6 +348,41 @@ final class XWikiPanel extends JPanel {
         }
     }
 
+    /** Asks where to save the current page as PDF, then writes it in the background. */
+    private void savePdf() {
+        if (current == null || current.kind() != XWikiFiles.Kind.PAGE) return;
+        SystemFileChooser chooser = FileChooserUtil.createSaveFileChooser("xwiki.pdf", XWikiI18n.t("save_pdf_title"));
+        chooser.setFileFilter(FileChooserUtil.extensionFilter("PDF", "pdf"));
+        chooser.setSelectedFile(new File(XWikiExport.fileName(current.title()) + ".pdf"));
+        Optional<File> chosen = FileChooserUtil.selectedFile(chooser.showSaveDialog(this), chooser);
+        if (chosen.isEmpty()) return;
+        String name = chosen.get().getName();
+        Path target = name.toLowerCase(Locale.ROOT).endsWith(".pdf") ? chosen.get().toPath()
+                : chosen.get().toPath().resolveSibling(name + ".pdf");
+        Path source = current.file();
+        pdfButton.setEnabled(false);
+        statusLabel.setText(XWikiI18n.t("pdf_saving", target.getFileName()));
+        new SwingWorker<Path, Void>() {
+            @Override
+            protected Path doInBackground() throws Exception {
+                XWikiFiles.Page page = XWikiFiles.read(source);
+                XWikiPdf.write(XWikiHtml.renderPrintPage(page), page.directory(), target);
+                return target;
+            }
+
+            @Override
+            protected void done() {
+                pdfButton.setEnabled(current != null && current.kind() == XWikiFiles.Kind.PAGE);
+                try {
+                    statusLabel.setText(XWikiI18n.t("pdf_saved", get()));
+                } catch (Exception failure) {
+                    Throwable cause = failure.getCause() == null ? failure : failure.getCause();
+                    statusLabel.setText(XWikiI18n.t("pdf_failed", cause.getMessage()));
+                }
+            }
+        }.execute();
+    }
+
     private void openFullScreen() {
         if (current == null) return;
         if (fullScreen == null) {
@@ -370,6 +414,7 @@ final class XWikiPanel extends JPanel {
         attachmentRow.setVisible(false);
         fullScreenButton.setEnabled(false);
         browserButton.setEnabled(false);
+        pdfButton.setEnabled(false);
         setView(XWikiViews.message(text));
     }
 

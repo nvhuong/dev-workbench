@@ -118,7 +118,65 @@ final class XWikiMcpTools {
                                 "browser", Map.of("type", "string", "enum", XWikiBrowserLauncher.BROWSERS,
                                         "description", "Browser to use (default: the system default browser).")),
                                 List.of("path")),
-                        true, this::openPage));
+                        true, this::openPage),
+                new McpToolContribution("xwiki_export_pdf", "Save an XWiki page as PDF",
+                        "Renders a page like the wiki (styles, macros, PlantUML diagrams as vector images) and saves "
+                                + "it as an A4 PDF with page numbers. The file is written to outputDir (default: the "
+                                + "user's Downloads folder) as '<page title>.pdf'; an existing file is never replaced, "
+                                + "a number is added instead. Set open=true to show the PDF afterwards, in the "
+                                + "default PDF viewer or in the given browser. Returns the PDF path.",
+                        schema(Map.of(
+                                "path", string("Page path relative to the folder (as listed by xwiki_list_files), "
+                                        + "or an absolute path inside the folder."),
+                                "folder", folder,
+                                "outputDir", Map.of("type", "string",
+                                        "description", "Absolute folder for the PDF (default: ~/Downloads)."),
+                                "open", Map.of("type", "boolean",
+                                        "description", "Open the PDF after saving it (default false)."),
+                                "browser", Map.of("type", "string", "enum", XWikiBrowserLauncher.BROWSERS,
+                                        "description", "With open=true: browser to show the PDF in "
+                                                + "(default: the system PDF viewer).")),
+                                List.of("path")),
+                        true, this::exportPdf));
+    }
+
+    Map<String, Object> exportPdf(Map<String, Object> arguments) throws IOException {
+        Path folder = folder(arguments);
+        Path file = inside(folder, required(arguments, "path"));
+        if (XWikiFiles.kindOf(file) != XWikiFiles.Kind.PAGE) {
+            throw new IllegalArgumentException("only XWiki pages can be saved as PDF: " + file.getFileName());
+        }
+        String browser = Optional.ofNullable(optional(arguments, "browser")).orElse("default").toLowerCase(Locale.ROOT);
+        if (!XWikiBrowserLauncher.BROWSERS.contains(browser)) {
+            throw new IllegalArgumentException("browser must be one of " + XWikiBrowserLauncher.BROWSERS);
+        }
+        Path outputDir = outputDir(optional(arguments, "outputDir"));
+        XWikiFiles.Page page = XWikiFiles.read(file, true);
+        Path pdf = XWikiPdf.newFile(outputDir, page.title());
+        XWikiPdf.write(XWikiHtml.renderPrintPage(page), page.directory(), pdf);
+        boolean open = Boolean.parseBoolean(String.valueOf(arguments == null ? null : arguments.get("open")));
+        if (open) opener.open(pdf, browser);
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("saved", true);
+        response.put("path", slashes(folder.relativize(file)));
+        response.put("title", page.title());
+        response.put("file", pdf.toString());
+        response.put("url", pdf.toUri().toString());
+        response.put("size", Files.size(pdf));
+        response.put("opened", open);
+        return response;
+    }
+
+    /** The folder for PDF files: the given absolute folder, the user's Downloads folder, or the plugin data folder. */
+    Path outputDir(String value) throws IOException {
+        if (value != null) {
+            Path dir = Path.of(value);
+            if (!dir.isAbsolute()) throw new IllegalArgumentException("outputDir must be an absolute path");
+            return Files.createDirectories(dir.normalize());
+        }
+        Path downloads = Path.of(System.getProperty("user.home", ""), "Downloads");
+        if (Files.isDirectory(downloads)) return downloads;
+        return Files.createDirectories(exportFolder(storage).resolveSibling("pdf"));
     }
 
     Map<String, Object> openPage(Map<String, Object> arguments) throws IOException {

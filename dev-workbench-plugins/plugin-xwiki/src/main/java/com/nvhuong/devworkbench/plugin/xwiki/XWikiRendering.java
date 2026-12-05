@@ -22,7 +22,10 @@ import java.io.StringReader;
 final class XWikiRendering {
 
     private static volatile ComponentManager components;
-    private static final ThreadLocal<Boolean> TEXT_MODE = ThreadLocal.withInitial(() -> Boolean.FALSE);
+    /** What the XHTML is for; macros such as plantuml adapt their output to it. */
+    enum Mode { SCREEN, TEXT, PRINT }
+
+    private static final ThreadLocal<Mode> MODE = ThreadLocal.withInitial(() -> Mode.SCREEN);
 
     private XWikiRendering() {
     }
@@ -54,17 +57,32 @@ final class XWikiRendering {
      * drawn as images.
      */
     static String toTextXhtml(String source, String syntaxId) throws Exception {
-        TEXT_MODE.set(Boolean.TRUE);
+        return toXhtml(source, syntaxId, Mode.TEXT);
+    }
+
+    /** XHTML meant for PDF: diagrams are drawn as SVG so that they stay sharp when printed. */
+    static String toPrintXhtml(String source, String syntaxId) throws Exception {
+        return toXhtml(source, syntaxId, Mode.PRINT);
+    }
+
+    static String toXhtml(String source, String syntaxId, Mode mode) throws Exception {
+        Mode previous = MODE.get();
+        MODE.set(mode);
         try {
             return toXhtml(source, syntaxId);
         } finally {
-            TEXT_MODE.remove();
+            MODE.set(previous);
         }
+    }
+
+    /** The output mode of the rendering running on this thread. */
+    static Mode mode() {
+        return MODE.get();
     }
 
     /** True while {@link #toTextXhtml} runs on this thread; macros then prefer source over images. */
     static boolean textMode() {
-        return TEXT_MODE.get();
+        return MODE.get() == Mode.TEXT;
     }
 
     /** True when the page syntax (for example xwiki/2.0, xwiki/2.1, xhtml/1.0) has a parser here. */

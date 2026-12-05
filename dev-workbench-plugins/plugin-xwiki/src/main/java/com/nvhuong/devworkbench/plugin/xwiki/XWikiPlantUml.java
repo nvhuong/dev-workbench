@@ -53,14 +53,23 @@ final class XWikiPlantUml {
 
     /** As {@link #png(String)}, choosing the Smetana layout explicitly. */
     static Path png(String content, boolean smetana) throws IOException {
+        return draw(content, smetana, FileFormat.PNG, ".png");
+    }
+
+    /** An SVG image of the diagram, used for PDF so that it stays sharp when printed. */
+    static Path svg(String content) throws IOException {
+        return draw(content, !hasGraphviz(), FileFormat.SVG, ".svg");
+    }
+
+    private static Path draw(String content, boolean smetana, FileFormat format, String extension) throws IOException {
         String source = source(content, smetana);
-        Path target = cache().resolve(hash(source) + ".png");
+        Path target = cache().resolve(hash(source) + extension);
         if (Files.isRegularFile(target)) return target;
         ClassLoader previous = Thread.currentThread().getContextClassLoader();
         Thread.currentThread().setContextClassLoader(XWikiPlantUml.class.getClassLoader());
         try {
             ByteArrayOutputStream image = new ByteArrayOutputStream();
-            new SourceStringReader(source, StandardCharsets.UTF_8).outputImage(image, new FileFormatOption(FileFormat.PNG));
+            new SourceStringReader(source, StandardCharsets.UTF_8).outputImage(image, new FileFormatOption(format));
             if (image.size() == 0) throw new IOException("PlantUML produced no image");
             Path temporary = Files.createTempFile(cache(), "diagram-", ".tmp");
             Files.write(temporary, image.toByteArray());

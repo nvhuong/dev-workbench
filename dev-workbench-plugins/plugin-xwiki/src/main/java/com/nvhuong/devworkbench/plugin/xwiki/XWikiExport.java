@@ -3,8 +3,10 @@ package com.nvhuong.devworkbench.plugin.xwiki;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLDecoder;
+import java.text.Normalizer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.Base64;
 import java.util.Locale;
@@ -26,7 +28,7 @@ final class XWikiExport {
     /** Writes the page into {@code folder} (created if needed) and returns the file. */
     static Path write(String pageHtml, Path baseDir, String title, Path folder) throws IOException {
         Files.createDirectories(folder);
-        Path file = folder.resolve(fileName(title) + ".html");
+        Path file = resolve(folder, fileName(title) + ".html");
         Files.writeString(file, standalone(pageHtml, baseDir), StandardCharsets.UTF_8);
         return file;
     }
@@ -80,6 +82,22 @@ final class XWikiExport {
         if (name.endsWith(".webp")) return "image/webp";
         if (name.endsWith(".bmp")) return "image/bmp";
         return null;
+    }
+
+    /** {@code folder/name}, without accents when the file system encoding cannot store the name as it is. */
+    static Path resolve(Path folder, String name) {
+        try {
+            return folder.resolve(name);
+        } catch (InvalidPathException unsupported) {
+            return folder.resolve(ascii(name));
+        }
+    }
+
+    /** The text without accents ("Cài đặt" becomes "Cai dat"); other non-ASCII characters become "-". */
+    static String ascii(String text) {
+        String folded = Normalizer.normalize(text.replace('Đ', 'D').replace('đ', 'd'), Normalizer.Form.NFD)
+                .replaceAll("\\p{M}+", "");
+        return folded.replaceAll("[^\\x20-\\x7E]+", "-");
     }
 
     /** A safe file name from the page title. */

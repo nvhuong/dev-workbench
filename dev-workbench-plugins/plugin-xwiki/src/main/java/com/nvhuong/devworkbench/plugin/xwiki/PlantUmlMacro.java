@@ -68,7 +68,8 @@ public class PlantUmlMacro extends AbstractMacro<PlantUmlMacro.Parameters> {
         }
         Path image;
         try {
-            image = XWikiPlantUml.png(content);
+            image = XWikiRendering.mode() == XWikiRendering.Mode.PRINT ? XWikiPlantUml.svg(content)
+                    : XWikiPlantUml.png(content);
         } catch (IOException failure) {
             throw new MacroExecutionException(failure.getMessage(), failure);
         }

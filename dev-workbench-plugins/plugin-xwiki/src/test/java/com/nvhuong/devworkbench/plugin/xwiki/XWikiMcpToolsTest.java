@@ -21,7 +21,8 @@ public class XWikiMcpToolsTest {
     public void toolsAreReadOnlyAndNamedForThePlugin() {
         List<McpToolContribution> tools = new XWikiMcpTools(PluginStorage.noop()).tools();
         assertEquals(tools.stream().map(McpToolContribution::name).toList(),
-                List.of("xwiki_list_files", "xwiki_search", "xwiki_read_page", "xwiki_open_page"));
+                List.of("xwiki_list_files", "xwiki_search", "xwiki_read_page", "xwiki_open_page",
+                        "xwiki_export_pdf"));
         assertTrue(tools.stream().allMatch(McpToolContribution::readOnly));
     }
 
@@ -106,6 +107,31 @@ public class XWikiMcpToolsTest {
         assertEquals(opened.get(1), "default " + folder.resolve("notes.txt"));
         expectThrows(IllegalArgumentException.class, () -> tools.openPage(Map.of("path", "Home.xwiki",
                 "browser", "opera")));
+    }
+
+    @Test
+    public void exportPdfSavesANewFileAndCanOpenIt() throws Exception {
+        Path folder = sampleFolder();
+        Path output = Files.createTempDirectory("xwiki-mcp-pdf");
+        List<String> opened = new java.util.ArrayList<>();
+        XWikiMcpTools tools = new XWikiMcpTools(storageWith(folder), (file, browser) -> opened.add(browser + " " + file));
+
+        Map<String, Object> first = tools.exportPdf(Map.of("path", "xar/Setup.xml", "outputDir", output.toString()));
+        Map<String, Object> second = tools.exportPdf(Map.of("path", "xar/Setup.xml", "outputDir", output.toString(),
+                "open", true, "browser", "chrome"));
+
+        Path firstFile = Path.of((String) first.get("file"));
+        Path secondFile = Path.of((String) second.get("file"));
+        assertEquals(firstFile, XWikiExport.resolve(output, "Cài đặt.pdf"));
+        assertEquals(secondFile, XWikiExport.resolve(output, "Cài đặt (2).pdf"));
+        byte[] head = java.util.Arrays.copyOf(Files.readAllBytes(firstFile), 5);
+        assertEquals(new String(head, java.nio.charset.StandardCharsets.ISO_8859_1), "%PDF-");
+        assertEquals(first.get("opened"), false);
+        assertEquals(opened, List.of("chrome " + secondFile));
+        expectThrows(IllegalArgumentException.class, () -> tools.exportPdf(Map.of("path", "notes.txt",
+                "outputDir", output.toString())));
+        expectThrows(IllegalArgumentException.class, () -> tools.exportPdf(Map.of("path", "Home.xwiki",
+                "outputDir", "relative/dir")));
     }
 
     @Test
