@@ -21,7 +21,7 @@ public class XWikiMcpToolsTest {
     public void toolsAreReadOnlyAndNamedForThePlugin() {
         List<McpToolContribution> tools = new XWikiMcpTools(PluginStorage.noop()).tools();
         assertEquals(tools.stream().map(McpToolContribution::name).toList(),
-                List.of("xwiki_list_files", "xwiki_search", "xwiki_read_page"));
+                List.of("xwiki_list_files", "xwiki_search", "xwiki_read_page", "xwiki_open_page"));
         assertTrue(tools.stream().allMatch(McpToolContribution::readOnly));
     }
 
@@ -81,6 +81,34 @@ public class XWikiMcpToolsTest {
     }
 
     @Test
+    public void openPageWritesAStandAlonePageAndOpensTheBrowser() throws Exception {
+        Path folder = sampleFolder();
+        Files.write(folder.resolve("logo.png"), new byte[]{1, 2, 3});
+        Files.writeString(folder.resolve("Home.xwiki"), "= Home =\n\n[[image:logo.png]]\n\n{{info}}Hi{{/info}}");
+        Path data = Files.createTempDirectory("xwiki-mcp-data");
+        List<String> opened = new java.util.ArrayList<>();
+        XWikiMcpTools tools = new XWikiMcpTools(storageWith(folder, data),
+                (file, browser) -> opened.add(browser + " " + file));
+
+        Map<String, Object> result = tools.openPage(Map.of("path", "Home.xwiki", "browser", "chrome"));
+
+        Path file = Path.of((String) result.get("file"));
+        assertEquals(file.getParent(), data.resolve("browser"));
+        assertEquals(opened, List.of("chrome " + file));
+        assertEquals(result.get("title"), "Home");
+        String html = Files.readString(file);
+        assertTrue(html.contains("<h1>Home</h1>"), html);
+        assertTrue(html.contains("src=\"data:image/png;base64,AQID\""), "page image embedded");
+        assertTrue(html.contains("class=\"box infomessage\"><img src=\"data:image/png;base64,"), "icon embedded");
+
+        Map<String, Object> text = tools.openPage(Map.of("path", "notes.txt"));
+        assertEquals(text.get("file"), folder.resolve("notes.txt").toString(), "other files open as they are");
+        assertEquals(opened.get(1), "default " + folder.resolve("notes.txt"));
+        expectThrows(IllegalArgumentException.class, () -> tools.openPage(Map.of("path", "Home.xwiki",
+                "browser", "opera")));
+    }
+
+    @Test
     public void longContentIsPaged() throws Exception {
         Path folder = Files.createTempDirectory("xwiki-mcp-long");
         Files.writeString(folder.resolve("notes.txt"), "x".repeat(2500));
@@ -123,6 +151,10 @@ public class XWikiMcpToolsTest {
     }
 
     private static PluginStorage storageWith(Path folder) {
+        return storageWith(folder, folder);
+    }
+
+    private static PluginStorage storageWith(Path folder, Path data) {
         return new PluginStorage() {
             @Override
             public Optional<String> readString(String relativePath) {
@@ -139,7 +171,7 @@ public class XWikiMcpToolsTest {
 
             @Override
             public Path dataDirectory() {
-                return folder;
+                return data;
             }
         };
     }

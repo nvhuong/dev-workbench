@@ -30,10 +30,22 @@ final class XWikiMcpTools {
     private static final int SNIPPETS_PER_FILE = 3;
     private static final int SNIPPET_LENGTH = 200;
 
+    /** Opens an HTML file in a browser; replaced in tests. */
+    @FunctionalInterface
+    interface Opener {
+        void open(Path file, String browser) throws IOException;
+    }
+
     private final PluginStorage storage;
+    private final Opener opener;
 
     XWikiMcpTools(PluginStorage storage) {
+        this(storage, XWikiBrowserLauncher::open);
+    }
+
+    XWikiMcpTools(PluginStorage storage, Opener opener) {
         this.storage = storage == null ? PluginStorage.noop() : storage;
+        this.opener = opener;
     }
 
     static void register(PluginContext context) {
@@ -92,7 +104,53 @@ final class XWikiMcpTools {
                                 "maxChars", Map.of("type", "integer", "minimum", 1000, "maximum", MAX_CHARS,
                                         "description", "Maximum characters of content (default " + DEFAULT_MAX_CHARS + ").")),
                                 List.of("path")),
-                        true, this::readPage));
+                        true, this::readPage),
+                new McpToolContribution("xwiki_open_page", "Open an XWiki page in a web browser",
+                        "Opens a page for the user to read in a web browser on this computer (Chrome, Edge, Firefox, "
+                                + "Safari or the default browser). The page is rendered like on the wiki - wiki "
+                                + "styles, macros, PlantUML diagrams drawn as images - into a stand-alone HTML file "
+                                + "with its images embedded. Other files (images, PDF) are opened as they are. "
+                                + "Returns the HTML file path and URL.",
+                        schema(Map.of(
+                                "path", string("File path relative to the folder (as listed by xwiki_list_files), "
+                                        + "or an absolute path inside the folder."),
+                                "folder", folder,
+                                "browser", Map.of("type", "string", "enum", XWikiBrowserLauncher.BROWSERS,
+                                        "description", "Browser to use (default: the system default browser).")),
+                                List.of("path")),
+                        true, this::openPage));
+    }
+
+    Map<String, Object> openPage(Map<String, Object> arguments) throws IOException {
+        Path folder = folder(arguments);
+        Path file = inside(folder, required(arguments, "path"));
+        String browser = Optional.ofNullable(optional(arguments, "browser")).orElse("default").toLowerCase(Locale.ROOT);
+        if (!XWikiBrowserLauncher.BROWSERS.contains(browser)) {
+            throw new IllegalArgumentException("browser must be one of " + XWikiBrowserLauncher.BROWSERS);
+        }
+        Path target = file;
+        String title = String.valueOf(file.getFileName());
+        if (XWikiFiles.kindOf(file) == XWikiFiles.Kind.PAGE) {
+            XWikiFiles.Page page = XWikiFiles.read(file, true);
+            title = page.title();
+            target = XWikiExport.write(XWikiHtml.renderPage(page), page.directory(), title, exportFolder(storage));
+        }
+        opener.open(target, browser);
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("opened", true);
+        response.put("browser", browser);
+        response.put("path", slashes(folder.relativize(file)));
+        response.put("title", title);
+        response.put("file", target.toString());
+        response.put("url", target.toUri().toString());
+        return response;
+    }
+
+    /** Where pages for the browser are written: the plugin data folder, or a temporary folder without one. */
+    static Path exportFolder(PluginStorage storage) throws IOException {
+        Path data = storage == null ? null : storage.dataDirectory();
+        if (data != null && data.isAbsolute()) return data.resolve("browser");
+        return Files.createDirectories(Path.of(System.getProperty("java.io.tmpdir"), "dev-workbench-xwiki-browser"));
     }
 
     Map<String, Object> listFiles(Map<String, Object> arguments) throws IOException {

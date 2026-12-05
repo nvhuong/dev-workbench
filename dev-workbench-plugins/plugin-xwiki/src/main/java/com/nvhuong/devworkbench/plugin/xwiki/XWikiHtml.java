@@ -121,6 +121,20 @@ final class XWikiHtml {
         return html.toString();
     }
 
+    /** The page rendered by XWiki Rendering, or its source with a note when it cannot be rendered. */
+    static String renderPage(XWikiFiles.Page page) {
+        String location = page.location().isBlank() ? "" : String.join(" / ", page.location().split("\\."));
+        if (!page.syntax().isBlank() && !XWikiRendering.canParse(page.syntax())) {
+            return sourcePage(page.title(), XWikiI18n.t("not_xwiki", page.syntax()), page.source());
+        }
+        try {
+            return page(page.title(), location, XWikiRendering.toXhtml(page.source(), page.syntax()));
+        } catch (Exception | LinkageError failure) {
+            return sourcePage(page.title(), XWikiI18n.t("render_failed", String.valueOf(failure.getMessage())),
+                    page.source());
+        }
+    }
+
     /** A page with a single message, styled like the wiki. */
     static String message(String text) {
         return page("", "", "<div class=\"box plainmessage\"><p>" + escape(text) + "</p></div>");

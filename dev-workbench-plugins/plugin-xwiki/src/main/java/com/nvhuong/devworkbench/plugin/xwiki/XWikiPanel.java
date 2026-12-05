@@ -322,19 +322,18 @@ final class XWikiPanel extends JPanel {
         return String.valueOf(file.getFileName());
     }
 
-    /** Opens the rendered page in the system browser, with images resolved from the page folder. */
+    /** Opens the rendered page in the system browser as a stand-alone HTML file with its images embedded. */
     private void openInBrowser() {
         if (current == null || current.kind() != XWikiFiles.Kind.PAGE) return;
         try {
-            String html = current.html();
-            if (current.baseDir() != null) {
-                html = html.replaceFirst("<head>", "<head><base href=\""
-                        + XWikiHtml.escape(current.baseDir().toUri().toString()) + "\"/>");
+            Path file = XWikiExport.write(current.html(), current.baseDir(), current.title(),
+                    XWikiMcpTools.exportFolder(storage));
+            if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+                XWikiViews.browse(file.toUri().toString());
+            } else {
+                XWikiBrowserLauncher.open(file, "default");
             }
-            Path file = Files.createTempFile("xwiki-page-", ".html");
-            file.toFile().deleteOnExit();
-            Files.writeString(file, html, StandardCharsets.UTF_8);
-            XWikiViews.browse(file.toUri().toString());
+            statusLabel.setText(file.toString());
         } catch (IOException | RuntimeException failure) {
             statusLabel.setText(XWikiI18n.t("open_failed", failure.getMessage()));
         }

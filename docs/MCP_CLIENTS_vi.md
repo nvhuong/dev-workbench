@@ -241,6 +241,7 @@ Khởi động lại AI client, mở cuộc trò chuyện mới và thử lần 
 4. `Chạy functional test của workspace và cho biết request nào lỗi.`
 5. `Liệt kê profile SQL và cho tôi xem cấu trúc bảng CUSTOMERS.` (cần plugin SQL)
 6. `Tìm trong tài liệu XWiki trang nói về confirmation-service và tóm tắt luồng xác thực.` (cần plugin XWiki)
+7. `Mở trang XWiki Showcase bằng Chrome cho tôi xem.` (cần plugin XWiki)
 
 ## 3. Danh sách tool
 
@@ -258,11 +259,11 @@ Khởi động lại AI client, mở cuộc trò chuyện mới và thử lần 
 | Plugin MinIO | `minio_list_profiles`, `minio_list_buckets`, `minio_list_objects`, `minio_read_object` | `minio_presigned_url` ✱ |
 | Plugin Decompiler | `decompiler_list_classes`, `decompiler_decompile_class` | — |
 | Plugin Remote (SSH) | `remote_list_profiles` | `remote_exec` ✱ |
-| Plugin XWiki | `xwiki_list_files`, `xwiki_search`, `xwiki_read_page` | — |
+| Plugin XWiki | `xwiki_list_files`, `xwiki_search`, `xwiki_read_page`, `xwiki_open_page` | — |
 
 ✱ chỉ xuất hiện khi chạy với `--allow-writes`. Tool của plugin chỉ có khi plugin đã được cài trong DevWorkbench (Plugin → Trung tâm plugin).
 
-Tool `xwiki_*` đọc thư mục trang XWiki (`.xwiki`, `.wiki`, file XML xuất từ XWiki). Nếu không truyền `folder`, tool dùng thư mục mở gần nhất trong công cụ **Xem XWiki**. `xwiki_read_page` trả trang dạng Markdown (render bằng XWiki Rendering, sơ đồ PlantUML giữ nguyên mã nguồn), hoặc `format=source` / `format=html`; nội dung dài được chia trang bằng `offset`/`maxChars`.
+Tool `xwiki_*` đọc thư mục trang XWiki (`.xwiki`, `.wiki`, file XML xuất từ XWiki). Nếu không truyền `folder`, tool dùng thư mục mở gần nhất trong công cụ **Xem XWiki**. `xwiki_read_page` trả trang dạng Markdown (render bằng XWiki Rendering, sơ đồ PlantUML giữ nguyên mã nguồn), hoặc `format=source` / `format=html`; nội dung dài được chia trang bằng `offset`/`maxChars`. `xwiki_open_page` render trang giống trên wiki thành một file HTML (ảnh, sơ đồ PlantUML, icon được nhúng sẵn, lưu trong thư mục dữ liệu của plugin) rồi mở bằng `browser` = `chrome`, `edge`, `firefox`, `safari` hoặc `default` trên máy đang chạy MCP server.
 
 ## 4. Xử lý sự cố
 

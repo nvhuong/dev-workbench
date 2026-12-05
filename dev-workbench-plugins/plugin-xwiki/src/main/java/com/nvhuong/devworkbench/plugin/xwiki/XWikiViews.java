@@ -62,18 +62,9 @@ final class XWikiViews {
         return new Shown(name, file, fallback, null, null, null, null, size, List.of());
     }
 
-    /** The page rendered by XWiki Rendering, or its source with a note when it cannot be rendered. */
+    /** The page rendered by XWiki Rendering; see {@link XWikiHtml#renderPage}. */
     static String pageHtml(XWikiFiles.Page page) {
-        String location = page.location().isBlank() ? "" : String.join(" / ", page.location().split("\\."));
-        if (!page.syntax().isBlank() && !XWikiRendering.canParse(page.syntax())) {
-            return XWikiHtml.sourcePage(page.title(), XWikiI18n.t("not_xwiki", page.syntax()), page.source());
-        }
-        try {
-            return XWikiHtml.page(page.title(), location, XWikiRendering.toXhtml(page.source(), page.syntax()));
-        } catch (Exception | LinkageError failure) {
-            return XWikiHtml.sourcePage(page.title(), XWikiI18n.t("render_failed", String.valueOf(failure.getMessage())),
-                    page.source());
-        }
+        return XWikiHtml.renderPage(page);
     }
 
     /** The component that shows a loaded file. Links in pages that leave the page go to {@code onLink}. */
