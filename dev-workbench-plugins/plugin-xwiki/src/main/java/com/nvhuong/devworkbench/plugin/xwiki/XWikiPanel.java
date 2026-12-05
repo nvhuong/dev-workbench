@@ -26,7 +26,6 @@ import java.util.regex.Pattern;
  * folder open the linked page.
  */
 final class XWikiPanel extends JPanel {
-    private static final String LAST_FOLDER_FILE = "last-folder.txt";
     private static final Pattern URI_SCHEME = Pattern.compile("^[A-Za-z][A-Za-z0-9+.-]*:.*");
 
     private final PluginStorage storage;
@@ -129,7 +128,7 @@ final class XWikiPanel extends JPanel {
 
     private void restoreLastFolder() {
         try {
-            Optional<String> saved = storage.readString(LAST_FOLDER_FILE);
+            Optional<String> saved = storage.readString(XWikiFiles.LAST_FOLDER_FILE);
             if (saved.isPresent() && !saved.get().isBlank()) {
                 Path path = Path.of(saved.get().trim());
                 if (Files.isDirectory(path)) loadFolder(path);
@@ -162,7 +161,7 @@ final class XWikiPanel extends JPanel {
                     allFiles = get();
                     applyFilter();
                     try {
-                        storage.writeString(LAST_FOLDER_FILE, path.toString());
+                        storage.writeString(XWikiFiles.LAST_FOLDER_FILE, path.toString());
                     } catch (IOException ignored) {
                         // remembering the folder is optional
                     }

@@ -11,6 +11,7 @@ import org.xwiki.rendering.transformation.MacroTransformationContext;
 
 import javax.inject.Named;
 import javax.inject.Singleton;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -72,7 +73,11 @@ public class CodeMacro extends AbstractMacro<CodeMacro.Parameters> {
         if (context.isInline()) {
             return List.of(new RawBlock("<code class=\"code\">" + html + "</code>", Syntax.XHTML_1_0));
         }
-        Block code = new GroupBlock(List.of(new RawBlock(html, Syntax.XHTML_1_0)), Map.of("class", "code"));
+        String language = parameters.getLanguage() == null ? "" : parameters.getLanguage().trim();
+        Map<String, String> attributes = new LinkedHashMap<>();
+        attributes.put("class", "code");
+        if (!language.isEmpty()) attributes.put("data-language", language);
+        Block code = new GroupBlock(List.of(new RawBlock(html, Syntax.XHTML_1_0)), attributes);
         return List.of(new GroupBlock(List.of(code), Map.of("class", "box")));
     }
 }

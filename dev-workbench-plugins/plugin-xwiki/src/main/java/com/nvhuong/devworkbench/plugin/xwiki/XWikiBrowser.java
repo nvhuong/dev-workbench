@@ -8,15 +8,10 @@ import org.xhtmlrenderer.swing.BasicPanel;
 import org.xhtmlrenderer.swing.FSMouseListener;
 import org.xhtmlrenderer.swing.LinkListener;
 import org.xhtmlrenderer.swing.NaiveUserAgent;
-import org.xml.sax.InputSource;
-import org.xwiki.xml.html.HTMLCleaner;
 
 import javax.swing.*;
-import javax.xml.XMLConstants;
-import javax.xml.parsers.DocumentBuilderFactory;
 import java.awt.*;
 import java.awt.image.BufferedImage;
-import java.io.StringReader;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Locale;
@@ -114,25 +109,9 @@ final class XWikiBrowser extends JPanel {
         return xhtml.substring(0, style.start(2)) + css + xhtml.substring(style.end(2));
     }
 
-    /** Parses the page as XML; markup that is not well formed is repaired with the XWiki HTML cleaner. */
+    /** Parses the page; see {@link XWikiXml#parse(String)}. */
     static Document parse(String xhtml) {
-        try {
-            DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-            factory.setNamespaceAware(true);
-            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-            factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
-            factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-            factory.setExpandEntityReferences(false);
-            return factory.newDocumentBuilder().parse(new InputSource(new StringReader(xhtml)));
-        } catch (Exception malformed) {
-            try {
-                HTMLCleaner cleaner = XWikiRendering.components().getInstance(HTMLCleaner.class);
-                return cleaner.clean(new StringReader(xhtml));
-            } catch (Exception failure) {
-                throw new IllegalStateException("cannot read the rendered page: " + malformed.getMessage(), failure);
-            }
-        }
+        return XWikiXml.parse(xhtml);
     }
 
     /** Loads images like the default agent, and draws SVG images with Batik. */

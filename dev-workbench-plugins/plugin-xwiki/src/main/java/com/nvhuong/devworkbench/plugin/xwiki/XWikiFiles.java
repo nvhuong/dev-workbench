@@ -31,6 +31,8 @@ import java.util.Set;
  * of an XML export are written to a temporary folder so that images in the page resolve like in a normal folder.
  */
 final class XWikiFiles {
+    /** Plugin storage file that remembers the folder last opened in the viewer; the MCP tools use it too. */
+    static final String LAST_FOLDER_FILE = "last-folder.txt";
     static final int MAX_FILES = 5000;
     static final int MAX_DEPTH = 8;
     static final long MAX_FILE_BYTES = 20L * 1024 * 1024;
@@ -124,10 +126,18 @@ final class XWikiFiles {
     }
 
     static Page read(Path file) throws IOException {
+        return read(file, true);
+    }
+
+    /**
+     * Reads a page. With {@code extractAttachments} false the attachments of an XML export are skipped, which is
+     * enough to search the text and avoids writing temporary files.
+     */
+    static Page read(Path file, boolean extractAttachments) throws IOException {
         checkSize(file);
         String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
         if (name.endsWith(".xml")) {
-            return readXmlDocument(file);
+            return readXmlDocument(file, extractAttachments);
         }
         String title = file.getFileName().toString().replaceFirst("\\.(xwiki|wiki)$", "");
         return new Page(title, Files.readString(file, StandardCharsets.UTF_8), "xwiki/2.1", "",
@@ -150,6 +160,10 @@ final class XWikiFiles {
     }
 
     static Page readXmlDocument(Path file) throws IOException {
+        return readXmlDocument(file, true);
+    }
+
+    static Page readXmlDocument(Path file, boolean extractAttachments) throws IOException {
         Document document;
         try {
             DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
@@ -175,7 +189,7 @@ final class XWikiFiles {
         Path directory = file.toAbsolutePath().getParent();
         List<Path> attachments = new ArrayList<>();
         int index = 0;
-        for (Element attachment : childElements(root, "attachment")) {
+        for (Element attachment : extractAttachments ? childElements(root, "attachment") : List.<Element>of()) {
             index++;
             String name = safeName(childText(attachment, "filename"), index);
             byte[] bytes;

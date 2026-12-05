@@ -61,6 +61,11 @@ public class PlantUmlMacro extends AbstractMacro<PlantUmlMacro.Parameters> {
     @Override
     public List<Block> execute(Parameters parameters, String content, MacroTransformationContext context)
             throws MacroExecutionException {
+        if (XWikiRendering.textMode()) {
+            String code = "<pre class=\"plantuml-source\">" + XWikiHtml.escape(XWikiPlantUml.source(content, false))
+                    + "</pre>";
+            return List.of(new RawBlock(code, Syntax.XHTML_1_0));
+        }
         Path image;
         try {
             image = XWikiPlantUml.png(content);

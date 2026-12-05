@@ -22,6 +22,7 @@ import java.io.StringReader;
 final class XWikiRendering {
 
     private static volatile ComponentManager components;
+    private static final ThreadLocal<Boolean> TEXT_MODE = ThreadLocal.withInitial(() -> Boolean.FALSE);
 
     private XWikiRendering() {
     }
@@ -46,6 +47,24 @@ final class XWikiRendering {
         } finally {
             Thread.currentThread().setContextClassLoader(previous);
         }
+    }
+
+    /**
+     * XHTML meant to be turned into text (Markdown for MCP clients): diagrams keep their source instead of being
+     * drawn as images.
+     */
+    static String toTextXhtml(String source, String syntaxId) throws Exception {
+        TEXT_MODE.set(Boolean.TRUE);
+        try {
+            return toXhtml(source, syntaxId);
+        } finally {
+            TEXT_MODE.remove();
+        }
+    }
+
+    /** True while {@link #toTextXhtml} runs on this thread; macros then prefer source over images. */
+    static boolean textMode() {
+        return TEXT_MODE.get();
     }
 
     /** True when the page syntax (for example xwiki/2.0, xwiki/2.1, xhtml/1.0) has a parser here. */

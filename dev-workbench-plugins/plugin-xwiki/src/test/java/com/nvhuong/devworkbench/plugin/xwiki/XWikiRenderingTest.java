@@ -47,7 +47,7 @@ public class XWikiRenderingTest {
     @Test
     public void codeMacroIsHighlightedAndEscaped() throws Exception {
         String html = render("{{code language=\"java\"}}\nif (a < b) { return \"x\"; }\n{{/code}}");
-        assertTrue(html.contains("<div class=\"box\"><div class=\"code\">"), html);
+        assertTrue(html.contains("<div class=\"box\"><div class=\"code\" data-language=\"java\">"), html);
         assertTrue(html.contains("<span class=\"code-keyword\">if</span>"), html);
         assertTrue(html.contains("a &lt; b"), html);
         assertTrue(html.contains("<span class=\"code-string\">&quot;x&quot;</span>"), html);
