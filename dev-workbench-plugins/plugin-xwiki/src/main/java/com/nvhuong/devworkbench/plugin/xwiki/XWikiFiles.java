@@ -18,6 +18,7 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
@@ -79,6 +80,19 @@ final class XWikiFiles {
         });
         Collections.sort(files);
         return files;
+    }
+
+    /** True for files with the .xwiki extension, which the viewer lists first and in normal colors. */
+    static boolean isXWikiFile(Path file) {
+        Path name = file.getFileName();
+        return name != null && name.toString().toLowerCase(Locale.ROOT).endsWith(".xwiki");
+    }
+
+    /** The files with .xwiki pages first, then the other files; each group keeps its path order. */
+    static List<Path> xwikiFirst(List<Path> files) {
+        List<Path> ordered = new ArrayList<>(files);
+        ordered.sort(Comparator.comparing((Path file) -> !isXWikiFile(file)));
+        return ordered;
     }
 
     /** Decides how a file is shown from its name, and for .xml files from its content. */

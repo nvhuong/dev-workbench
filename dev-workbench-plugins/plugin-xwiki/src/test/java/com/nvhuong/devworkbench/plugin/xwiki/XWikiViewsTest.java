@@ -75,4 +75,19 @@ public class XWikiViewsTest {
     public void panelStartsWithoutAFolder() {
         assertNotNull(new XWikiPanel(null));
     }
+
+    @Test
+    public void listShowsOtherFilesInGray() {
+        javax.swing.JList<Path> list = new javax.swing.JList<>();
+        XWikiPanel.FileCellRenderer renderer = new XWikiPanel.FileCellRenderer();
+        java.awt.Color page = renderer.getListCellRendererComponent(list, Path.of("Home.xwiki"), 0, false, false)
+                .getForeground();
+        java.awt.Color other = renderer.getListCellRendererComponent(list, Path.of("logo.png"), 1, false, false)
+                .getForeground();
+        java.awt.Color selected = renderer.getListCellRendererComponent(list, Path.of("logo.png"), 1, true, false)
+                .getForeground();
+        assertEquals(page, list.getForeground());
+        org.testng.Assert.assertNotEquals(other, page);
+        assertEquals(selected, list.getSelectionForeground(), "a selected file keeps the selection colors");
+    }
 }

@@ -102,4 +102,14 @@ public class XWikiFilesTest {
         assertEquals(XWikiFiles.findPage(files, "Home"), java.util.Optional.of(Path.of("Home.xwiki")));
         assertEquals(XWikiFiles.findPage(files, "Missing.Page"), java.util.Optional.empty());
     }
+
+    @Test
+    public void xwikiPagesComeFirstThenTheOtherFiles() {
+        List<Path> sorted = List.of(Path.of("Guide.wiki"), Path.of("Home.xwiki"), Path.of("images/logo.png"),
+                Path.of("manual.pdf"), Path.of("sub/Setup.XWIKI"), Path.of("xar/Sample.xml"));
+        assertEquals(XWikiFiles.xwikiFirst(sorted), List.of(Path.of("Home.xwiki"), Path.of("sub/Setup.XWIKI"),
+                Path.of("Guide.wiki"), Path.of("images/logo.png"), Path.of("manual.pdf"), Path.of("xar/Sample.xml")));
+        assertTrue(XWikiFiles.isXWikiFile(Path.of("a/b.xwiki")));
+        assertFalse(XWikiFiles.isXWikiFile(Path.of("b.wiki")));
+    }
 }

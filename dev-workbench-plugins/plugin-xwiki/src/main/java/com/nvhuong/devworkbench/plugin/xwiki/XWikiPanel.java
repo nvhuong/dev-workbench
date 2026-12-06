@@ -82,6 +82,7 @@ final class XWikiPanel extends JPanel {
         add(toolbar, BorderLayout.NORTH);
 
         fileList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        fileList.setCellRenderer(new FileCellRenderer());
         fileList.addListSelectionListener(event -> {
             if (!event.getValueIsAdjusting()) showSelected();
         });
@@ -133,6 +134,20 @@ final class XWikiPanel extends JPanel {
         restoreLastFolder();
     }
 
+    /** Shows .xwiki pages in the normal text color and every other file in gray. */
+    static final class FileCellRenderer extends DefaultListCellRenderer {
+        @Override
+        public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                                                      boolean selected, boolean focused) {
+            Component cell = super.getListCellRendererComponent(list, value, index, selected, focused);
+            if (value instanceof Path file && !selected && !XWikiFiles.isXWikiFile(file)) {
+                Color gray = UIManager.getColor("Label.disabledForeground");
+                cell.setForeground(gray == null ? Color.GRAY : gray);
+            }
+            return cell;
+        }
+    }
+
     private void restoreLastFolder() {
         try {
             Optional<String> saved = storage.readString(XWikiFiles.LAST_FOLDER_FILE);
@@ -165,7 +180,7 @@ final class XWikiPanel extends JPanel {
             @Override
             protected void done() {
                 try {
-                    allFiles = get();
+                    allFiles = XWikiFiles.xwikiFirst(get());
                     applyFilter();
                     try {
                         storage.writeString(XWikiFiles.LAST_FOLDER_FILE, path.toString());
